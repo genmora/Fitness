@@ -58,20 +58,25 @@ public class GestorRutinas {
         listaRutinas.add(rutina);
     }
 
-    public ArrayList<Rutina> listarRutinas() {
+    public void exportarRutina(int idRutina, String rutaArchivo)
+        throws OperacionFitnessException {
 
-        return new ArrayList<>(listaRutinas);
+    Rutina rutina = buscarRutina(idRutina);
+
+    if (rutina == null) {
+        throw new OperacionFitnessException(
+                "No se encontró la rutina para exportar."
+        );
     }
 
-    public void exportarRutina(int idRutina, String rutaArchivo)
-            throws OperacionFitnessException {
+    try (FileWriter escritor = new FileWriter(rutaArchivo)) {
 
-        Rutina rutina = buscarRutina(idRutina);
+        escritor.write(rutina.mostrarRutina());
 
-        if (rutina == null) {
-            throw new OperacionFitnessException(
-                "No se encontró la rutina para exportar."
-            );
-        }
+    } catch (IOException e) {
+
+        throw new OperacionFitnessException(
+                "Error al exportar la rutina."
+        );
     }
 }
