@@ -843,4 +843,4 @@ public class Fitness extends JFrame {
             }
         });
     }
-}
+}            
