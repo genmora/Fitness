@@ -5,7 +5,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 
 public class GestorRutinas {
-   
+
     private ArrayList<Rutina> listaRutinas;
 
     public GestorRutinas() {
@@ -17,12 +17,10 @@ public class GestorRutinas {
 
         if (buscarRutina(idRutina) != null) {
             throw new OperacionFitnessException(
-                "Ya existe una rutina con ese ID."
-            );
+                    "Ya existe una rutina con ese ID.");
         }
 
         Rutina nuevaRutina = new Rutina(idRutina, nombreRutina);
-
         listaRutinas.add(nuevaRutina);
 
         return nuevaRutina;
@@ -45,21 +43,18 @@ public class GestorRutinas {
 
         if (rutina == null) {
             throw new OperacionFitnessException(
-                "No se puede guardar una rutina vacía."
-            );
+                    "No se puede guardar una rutina vacía.");
         }
 
         if (buscarRutina(rutina.getIdRutina()) != null) {
             throw new OperacionFitnessException(
-                "Esta rutina ya se encuentra registrada."
-            );
+                    "Esta rutina ya se encuentra registrada.");
         }
 
         listaRutinas.add(rutina);
     }
 
     public ArrayList<Rutina> listarRutinas() {
-
         return new ArrayList<>(listaRutinas);
     }
 
@@ -70,8 +65,17 @@ public class GestorRutinas {
 
         if (rutina == null) {
             throw new OperacionFitnessException(
-                "No se encontró la rutina para exportar."
-            );
+                    "No se encontró la rutina para exportar.");
+        }
+
+        try (FileWriter escritor = new FileWriter(rutaArchivo)) {
+
+            escritor.write(rutina.mostrarRutina());
+
+        } catch (IOException e) {
+
+            throw new OperacionFitnessException(
+                    "Error al exportar la rutina.");
         }
     }
 }

@@ -12,7 +12,6 @@ import javax.swing.JComboBox;
 import javax.swing.JTextArea;
 import javax.swing.JScrollPane;
 import javax.swing.JFileChooser;
-
 import java.awt.GridLayout;
 import java.io.File;
 import java.util.ArrayList;
@@ -21,8 +20,7 @@ public class Fitness extends JFrame {
 
     private CatalogoEjercicios catalogo;
     private GestorRutinas gestor;
-    private ArrayList<Usuario> usuarios;
-
+    private ClienteFitness cliente;
     private Usuario usuarioActual;
 
     private JTextField txtUsuario;
@@ -47,40 +45,29 @@ public class Fitness extends JFrame {
 
     public Fitness() throws OperacionFitnessException {
 
+        cliente = new ClienteFitness();
+        cliente.inicializar();
+
         catalogo = new CatalogoEjercicios();
         gestor = new GestorRutinas();
-        usuarios = new ArrayList<>();
 
-        DatosIniciales.cargarEjercicios(catalogo);
-
-        setTitle("FITNESS - Sistema de Gimnasio");
+        setTitle("FITNESS - Cliente conectado al servidor");
         setSize(500, 350);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+        addWindowListener(new java.awt.event.WindowAdapter() {
+
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+
+                cliente.desconectar();
+            }
+        });
+
         setResizable(false);
 
-        cargarUsuarios();
         mostrarLogin();
-    }
-
-    private void cargarUsuarios() {
-
-        Usuario usuario1 = new Usuario(
-                1,
-                "Genesis Mora",
-                "genesis",
-                "1234"
-        );
-
-        Administrador administrador1 = new Administrador(
-                2,
-                "Administrador FITNESS",
-                "admin",
-                "admin123"
-        );
-
-        usuarios.add(usuario1);
-        usuarios.add(administrador1);
     }
 
     private void mostrarLogin() {
@@ -91,14 +78,14 @@ public class Fitness extends JFrame {
         setLocationRelativeTo(null);
 
         JPanel panel = new JPanel();
+
         panel.setLayout(new GridLayout(4, 1, 10, 10));
 
         JLabel lblTitulo = new JLabel(
-                "Bienvenido a FITNESS",
-                JLabel.CENTER
-        );
+                "Bienvenido a FITNESS", JLabel.CENTER);
 
         txtUsuario = new JTextField();
+
         txtContrasena = new JPasswordField();
 
         btnIngresar = new JButton("Iniciar sesión");
@@ -120,31 +107,36 @@ public class Fitness extends JFrame {
 
         String nombreUsuario = txtUsuario.getText().trim();
 
-        String contrasena = new String(
-                txtContrasena.getPassword()
-        );
+        String contrasena = new String(txtContrasena.getPassword());
 
-        for (Usuario usuario : usuarios) {
+        try {
 
-            if (usuario.iniciarSesion(
-                    nombreUsuario, contrasena)) {
+            Usuario usuario = cliente.autenticar(
+                    nombreUsuario, contrasena);
 
-                usuarioActual = usuario;
+            if (usuario == null) {
 
-                JOptionPane.showMessageDialog(
-                        this,
-                        "Bienvenido, " + usuario.getNombre()
-                );
+                JOptionPane.showMessageDialog(this,
+                        "Usuario o contraseña incorrectos.");
 
-                mostrarPrincipal();
                 return;
             }
-        }
 
-        JOptionPane.showMessageDialog(
-                this,
-                "Usuario o contraseña incorrectos."
-        );
+            gestor = cliente.cargarRutinas();
+
+            catalogo = cliente.cargarCatalogo();
+
+            usuarioActual = usuario;
+
+            JOptionPane.showMessageDialog(this,
+                    "Bienvenido, " + usuarioActual.getNombre());
+
+            mostrarPrincipal();
+
+        } catch (OperacionFitnessException e) {
+
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
     }
 
     private void mostrarPrincipal() {
@@ -152,30 +144,26 @@ public class Fitness extends JFrame {
         getContentPane().removeAll();
 
         setSize(500, 350);
+
         setLocationRelativeTo(null);
 
         JPanel panel = new JPanel();
+
         panel.setLayout(new GridLayout(6, 1, 10, 10));
 
         JLabel lblBienvenida = new JLabel(
-                "Hola, " + usuarioActual.getNombre(),
-                JLabel.CENTER
-        );
+                "Hola, " + usuarioActual.getNombre(), JLabel.CENTER);
 
         JLabel lblRol = new JLabel(
-                "Rol: " + usuarioActual.obtenerRol(),
-                JLabel.CENTER
-        );
+                "Rol: " + usuarioActual.obtenerRol(), JLabel.CENTER);
 
         JButton btnCatalogo = new JButton(
-                "Ver catálogo de ejercicios"
-        );
+                "Ver catálogo de ejercicios");
 
         JButton btnRutinas = new JButton("Mis rutinas");
 
         JButton btnAdministrador = new JButton(
-                "Registrar nuevo ejercicio"
-        );
+                "Registrar nuevo ejercicio");
 
         JButton btnSalir = new JButton("Cerrar sesión");
 
@@ -185,6 +173,7 @@ public class Fitness extends JFrame {
         panel.add(btnRutinas);
 
         if (usuarioActual.puedeRegistrarEjercicios()) {
+
             panel.add(btnAdministrador);
         }
 
@@ -192,21 +181,25 @@ public class Fitness extends JFrame {
 
         add(panel);
 
-        btnCatalogo.addActionListener(
-                e -> mostrarCatalogo()
-        );
+        btnCatalogo.addActionListener(e -> mostrarCatalogo());
 
-        btnRutinas.addActionListener(
-                e -> mostrarRutinas()
-        );
+        btnRutinas.addActionListener(e -> mostrarRutinas());
 
-        btnAdministrador.addActionListener(
-                e -> registrarEjercicio()
-        );
+        btnAdministrador.addActionListener(e -> registrarEjercicio());
 
         btnSalir.addActionListener(e -> {
 
+            try {
+
+                cliente.cerrarSesion();
+
+            } catch (OperacionFitnessException ex) {
+
+                JOptionPane.showMessageDialog(this, ex.getMessage());
+            }
+
             usuarioActual.cerrarSesion();
+
             usuarioActual = null;
 
             mostrarLogin();
@@ -218,18 +211,29 @@ public class Fitness extends JFrame {
 
     private void mostrarCatalogo() {
 
+        try {
+
+            catalogo = cliente.cargarCatalogo();
+
+        } catch (OperacionFitnessException e) {
+
+            JOptionPane.showMessageDialog(this, e.getMessage());
+
+            return;
+        }
+
         getContentPane().removeAll();
 
         setSize(650, 550);
+
         setLocationRelativeTo(null);
 
         JPanel panel = new JPanel();
+
         panel.setLayout(new GridLayout(6, 1, 10, 10));
 
         JLabel lblTitulo = new JLabel(
-                "CATÁLOGO DE EJERCICIOS",
-                JLabel.CENTER
-        );
+                "CATÁLOGO DE EJERCICIOS", JLabel.CENTER);
 
         cmbCategoria = new JComboBox<>();
 
@@ -243,15 +247,13 @@ public class Fitness extends JFrame {
         btnBuscar = new JButton("Buscar ejercicios");
 
         txtEjercicios = new JTextArea();
+
         txtEjercicios.setEditable(false);
 
-        JScrollPane scrollEjercicios = new JScrollPane(
-                txtEjercicios
-        );
+        JScrollPane scrollEjercicios =
+                new JScrollPane(txtEjercicios);
 
-        btnVerDetalle = new JButton(
-                "Ver detalle de ejercicio"
-        );
+        btnVerDetalle = new JButton("Ver detalle de ejercicio");
 
         btnRegresar = new JButton("Regresar al menú");
 
@@ -264,17 +266,11 @@ public class Fitness extends JFrame {
 
         add(panel);
 
-        btnBuscar.addActionListener(
-                e -> filtrarEjercicios()
-        );
+        btnBuscar.addActionListener(e -> filtrarEjercicios());
 
-        btnVerDetalle.addActionListener(
-                e -> consultarEjercicio()
-        );
+        btnVerDetalle.addActionListener(e -> consultarEjercicio());
 
-        btnRegresar.addActionListener(
-                e -> mostrarPrincipal()
-        );
+        btnRegresar.addActionListener(e -> mostrarPrincipal());
 
         filtrarEjercicios();
 
@@ -284,8 +280,7 @@ public class Fitness extends JFrame {
 
     private void filtrarEjercicios() {
 
-        String categoria = cmbCategoria
-                .getSelectedItem().toString();
+        String categoria = cmbCategoria.getSelectedItem().toString();
 
         ArrayList<Ejercicio> resultados;
 
@@ -302,15 +297,14 @@ public class Fitness extends JFrame {
 
         if (resultados.isEmpty()) {
 
-            txtEjercicios.setText(
-                    "No se encontraron ejercicios."
-            );
+            txtEjercicios.setText("No se encontraron ejercicios.");
 
         } else {
 
             for (Ejercicio ejercicio : resultados) {
 
                 txtEjercicios.append(
+
                         ejercicio.getIdEjercicio()
                         + " - " + ejercicio.getNombre()
                         + " (" + ejercicio.getTipo() + ")\n"
@@ -322,30 +316,23 @@ public class Fitness extends JFrame {
     private void consultarEjercicio() {
 
         String entrada = JOptionPane.showInputDialog(
-                this,
-                "Ingrese el ID del ejercicio:"
-        );
+                this, "Ingrese el ID del ejercicio:");
 
         if (entrada == null) {
+
             return;
         }
 
         try {
 
-            int idEjercicio = Integer.parseInt(
-                    entrada.trim()
-            );
+            int idEjercicio = Integer.parseInt(entrada.trim());
 
-            Ejercicio ejercicio = catalogo.buscarEjercicio(
-                    idEjercicio
-            );
+            Ejercicio ejercicio = catalogo.buscarEjercicio(idEjercicio);
 
             if (ejercicio == null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "No se encontró el ejercicio."
-                );
+                        this, "No se encontró el ejercicio.");
 
                 return;
             }
@@ -354,69 +341,65 @@ public class Fitness extends JFrame {
                     this,
                     ejercicio.mostrarInformación(),
                     "Detalle del ejercicio",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+                    JOptionPane.INFORMATION_MESSAGE);
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar un número válido."
-            );
+                    this, "Debe ingresar un número válido.");
         }
     }
 
     private void mostrarRutinas() {
 
+        try {
+
+            gestor = cliente.cargarRutinas();
+
+        } catch (OperacionFitnessException e) {
+
+            JOptionPane.showMessageDialog(this, e.getMessage());
+
+            return;
+        }
+
         getContentPane().removeAll();
 
         setSize(650, 650);
+
         setLocationRelativeTo(null);
 
         JPanel panel = new JPanel();
+
         panel.setLayout(new GridLayout(12, 1, 10, 10));
 
-        JLabel lblTitulo = new JLabel(
-                "MIS RUTINAS",
-                JLabel.CENTER
-        );
+        JLabel lblTitulo = new JLabel("MIS RUTINAS", JLabel.CENTER);
 
         JLabel lblId = new JLabel("ID de la rutina:");
 
         txtIdRutina = new JTextField();
 
-        JLabel lblNombre = new JLabel(
-                "Nombre de la rutina:"
-        );
+        JLabel lblNombre = new JLabel("Nombre de la rutina:");
 
         txtNombreRutina = new JTextField();
 
         btnCrearRutina = new JButton("Crear rutina");
 
         txtRutinas = new JTextArea();
+
         txtRutinas.setEditable(false);
 
-        JScrollPane scrollRutinas = new JScrollPane(
-                txtRutinas
-        );
+        JScrollPane scrollRutinas = new JScrollPane(txtRutinas);
 
-        btnAgregarEjercicio = new JButton(
-                "Agregar ejercicio"
-        );
+        btnAgregarEjercicio = new JButton("Agregar ejercicio");
 
-        btnEliminarEjercicio = new JButton(
-                "Eliminar ejercicio"
-        );
+        btnEliminarEjercicio = new JButton("Eliminar ejercicio");
 
         btnVerRutina = new JButton("Consultar rutina");
 
-        btnExportarRutina = new JButton(
-                "Exportar rutina a TXT"
-        );
+        btnExportarRutina = new JButton("Exportar rutina a TXT");
 
-        JButton btnVolver = new JButton(
-                "Regresar al menú"
-        );
+        JButton btnVolver = new JButton("Regresar al menú");
 
         panel.add(lblTitulo);
         panel.add(lblId);
@@ -433,29 +416,19 @@ public class Fitness extends JFrame {
 
         add(panel);
 
-        btnCrearRutina.addActionListener(
-                e -> crearRutina()
-        );
+        btnCrearRutina.addActionListener(e -> crearRutina());
 
         btnAgregarEjercicio.addActionListener(
-                e -> agregarEjercicioRutina()
-        );
+                e -> agregarEjercicioRutina());
 
         btnEliminarEjercicio.addActionListener(
-                e -> eliminarEjercicioRutina()
-        );
+                e -> eliminarEjercicioRutina());
 
-        btnVerRutina.addActionListener(
-                e -> consultarRutina()
-        );
+        btnVerRutina.addActionListener(e -> consultarRutina());
 
-        btnExportarRutina.addActionListener(
-                e -> exportarRutina()
-        );
+        btnExportarRutina.addActionListener(e -> exportarRutina());
 
-        btnVolver.addActionListener(
-                e -> mostrarPrincipal()
-        );
+        btnVolver.addActionListener(e -> mostrarPrincipal());
 
         actualizarListaRutinas();
 
@@ -468,20 +441,19 @@ public class Fitness extends JFrame {
         try {
 
             int idRutina = Integer.parseInt(
-                    txtIdRutina.getText().trim()
-            );
+                    txtIdRutina.getText().trim());
 
-            String nombre = txtNombreRutina
-                    .getText().trim();
+            String nombre = txtNombreRutina.getText().trim();
 
-            gestor.crearRutina(idRutina, nombre);
+            cliente.crearRutina(idRutina, nombre);
+
+            gestor = cliente.cargarRutinas();
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Rutina creada correctamente."
-            );
+                    this, "Rutina creada correctamente.");
 
             txtIdRutina.setText("");
+
             txtNombreRutina.setText("");
 
             actualizarListaRutinas();
@@ -489,16 +461,11 @@ public class Fitness extends JFrame {
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar un ID numérico válido."
-            );
+                    this, "Debe ingresar un ID numérico válido.");
 
         } catch (OperacionFitnessException e) {
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    e.getMessage()
-            );
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
 
@@ -510,9 +477,7 @@ public class Fitness extends JFrame {
 
         if (rutinas.isEmpty()) {
 
-            txtRutinas.setText(
-                    "No hay rutinas registradas."
-            );
+            txtRutinas.setText("No hay rutinas registradas.");
 
             return;
         }
@@ -520,6 +485,7 @@ public class Fitness extends JFrame {
         for (Rutina rutina : rutinas) {
 
             txtRutinas.append(
+
                     "ID: " + rutina.getIdRutina()
                     + " - " + rutina.getNombreRutina()
                     + "\n"
@@ -532,26 +498,21 @@ public class Fitness extends JFrame {
         try {
 
             String entradaRutina = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese el ID de la rutina:"
-            );
+                    this, "Ingrese el ID de la rutina:");
 
             if (entradaRutina == null) {
+
                 return;
             }
 
-            int idRutina = Integer.parseInt(
-                    entradaRutina.trim()
-            );
+            int idRutina = Integer.parseInt(entradaRutina.trim());
 
             Rutina rutina = gestor.buscarRutina(idRutina);
 
             if (rutina == null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "No se encontró la rutina."
-                );
+                        this, "No se encontró la rutina.");
 
                 return;
             }
@@ -559,41 +520,38 @@ public class Fitness extends JFrame {
             String entradaEjercicio = JOptionPane.showInputDialog(
                     this,
                     "Ingrese el ID del ejercicio:\n\n"
-                    + catalogo.mostrarCatalogo()
-            );
+                    + catalogo.mostrarCatalogo());
 
             if (entradaEjercicio == null) {
+
                 return;
             }
 
-            int idEjercicio = Integer.parseInt(
-                    entradaEjercicio.trim()
-            );
+            int idEjercicio = Integer.parseInt(entradaEjercicio.trim());
 
-            Ejercicio ejercicio = catalogo.buscarEjercicio(
-                    idEjercicio
-            );
+            Ejercicio ejercicio = catalogo.buscarEjercicio(idEjercicio);
 
-            rutina.agregarEjercicio(ejercicio);
+            if (ejercicio == null) {
+
+                throw new OperacionFitnessException(
+                        "No se encontró el ejercicio.");
+            }
+
+            cliente.agregarEjercicioRutina(idRutina, idEjercicio);
+
+            gestor = cliente.cargarRutinas();
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Ejercicio agregado correctamente."
-            );
+                    this, "Ejercicio agregado correctamente.");
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar identificadores numéricos."
-            );
+                    this, "Debe ingresar identificadores numéricos.");
 
         } catch (OperacionFitnessException e) {
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    e.getMessage()
-            );
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
 
@@ -602,26 +560,21 @@ public class Fitness extends JFrame {
         try {
 
             String entradaRutina = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese el ID de la rutina:"
-            );
+                    this, "Ingrese el ID de la rutina:");
 
             if (entradaRutina == null) {
+
                 return;
             }
 
-            int idRutina = Integer.parseInt(
-                    entradaRutina.trim()
-            );
+            int idRutina = Integer.parseInt(entradaRutina.trim());
 
             Rutina rutina = gestor.buscarRutina(idRutina);
 
             if (rutina == null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "No se encontró la rutina."
-                );
+                        this, "No se encontró la rutina.");
 
                 return;
             }
@@ -629,65 +582,53 @@ public class Fitness extends JFrame {
             String entradaEjercicio = JOptionPane.showInputDialog(
                     this,
                     rutina.mostrarRutina()
-                    + "\nIngrese el ID del ejercicio a eliminar:"
-            );
+                    + "\nIngrese el ID del ejercicio a eliminar:");
 
             if (entradaEjercicio == null) {
+
                 return;
             }
 
-            int idEjercicio = Integer.parseInt(
-                    entradaEjercicio.trim()
-            );
+            int idEjercicio = Integer.parseInt(entradaEjercicio.trim());
 
-            rutina.eliminarEjercicio(idEjercicio);
+            cliente.eliminarEjercicioRutina(idRutina, idEjercicio);
+
+            gestor = cliente.cargarRutinas();
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Ejercicio eliminado correctamente."
-            );
+                    this, "Ejercicio eliminado correctamente.");
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar identificadores numéricos."
-            );
+                    this, "Debe ingresar identificadores numéricos.");
 
         } catch (OperacionFitnessException e) {
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    e.getMessage()
-            );
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
 
     private void consultarRutina() {
 
         String entrada = JOptionPane.showInputDialog(
-                this,
-                "Ingrese el ID de la rutina:"
-        );
+                this, "Ingrese el ID de la rutina:");
 
         if (entrada == null) {
+
             return;
         }
 
         try {
 
-            int idRutina = Integer.parseInt(
-                    entrada.trim()
-            );
+            int idRutina = Integer.parseInt(entrada.trim());
 
             Rutina rutina = gestor.buscarRutina(idRutina);
 
             if (rutina == null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "No se encontró la rutina."
-                );
+                        this, "No se encontró la rutina.");
 
                 return;
             }
@@ -696,15 +637,12 @@ public class Fitness extends JFrame {
                     this,
                     rutina.mostrarRutina(),
                     "Detalle de la rutina",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+                    JOptionPane.INFORMATION_MESSAGE);
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar un ID numérico válido."
-            );
+                    this, "Debe ingresar un ID numérico válido.");
         }
     }
 
@@ -712,27 +650,23 @@ public class Fitness extends JFrame {
 
         String entrada = JOptionPane.showInputDialog(
                 this,
-                "Ingrese el ID de la rutina que desea exportar:"
-        );
+                "Ingrese el ID de la rutina que desea exportar:");
 
         if (entrada == null) {
+
             return;
         }
 
         try {
 
-            int idRutina = Integer.parseInt(
-                    entrada.trim()
-            );
+            int idRutina = Integer.parseInt(entrada.trim());
 
             Rutina rutina = gestor.buscarRutina(idRutina);
 
             if (rutina == null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "No se encontró la rutina."
-                );
+                        this, "No se encontró la rutina.");
 
                 return;
             }
@@ -740,12 +674,12 @@ public class Fitness extends JFrame {
             JFileChooser selector = new JFileChooser();
 
             selector.setSelectedFile(
-                    new File("rutina_" + idRutina + ".txt")
-            );
+                    new File("rutina_" + idRutina + ".txt"));
 
             int resultado = selector.showSaveDialog(this);
 
             if (resultado != JFileChooser.APPROVE_OPTION) {
+
                 return;
             }
 
@@ -754,8 +688,7 @@ public class Fitness extends JFrame {
             if (!archivo.getName().toLowerCase().endsWith(".txt")) {
 
                 archivo = new File(
-                        archivo.getAbsolutePath() + ".txt"
-                );
+                        archivo.getAbsolutePath() + ".txt");
             }
 
             if (archivo.exists()) {
@@ -764,38 +697,29 @@ public class Fitness extends JFrame {
                         this,
                         "El archivo ya existe. ¿Desea reemplazarlo?",
                         "Confirmar exportación",
-                        JOptionPane.YES_NO_OPTION
-                );
+                        JOptionPane.YES_NO_OPTION);
 
                 if (confirmar != JOptionPane.YES_OPTION) {
+
                     return;
                 }
             }
 
-            gestor.exportarRutina(
-                    idRutina,
-                    archivo.getAbsolutePath()
-            );
+            gestor.exportarRutina(idRutina, archivo.getAbsolutePath());
 
             JOptionPane.showMessageDialog(
                     this,
                     "Rutina exportada correctamente.\n"
-                    + archivo.getAbsolutePath()
-            );
+                    + archivo.getAbsolutePath());
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar un ID numérico válido."
-            );
+                    this, "Debe ingresar un ID numérico válido.");
 
         } catch (OperacionFitnessException e) {
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    e.getMessage()
-            );
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
 
@@ -805,9 +729,7 @@ public class Fitness extends JFrame {
                 || !usuarioActual.puedeRegistrarEjercicios()) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "No tiene permisos para registrar ejercicios."
-            );
+                    this, "No tiene permisos para registrar ejercicios.");
 
             return;
         }
@@ -815,34 +737,28 @@ public class Fitness extends JFrame {
         try {
 
             String entradaId = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese el ID del nuevo ejercicio:"
-            );
+                    this, "Ingrese el ID del nuevo ejercicio:");
 
             if (entradaId == null) {
+
                 return;
             }
 
-            int idEjercicio = Integer.parseInt(
-                    entradaId.trim()
-            );
+            int idEjercicio = Integer.parseInt(entradaId.trim());
 
             if (catalogo.buscarEjercicio(idEjercicio) != null) {
 
                 JOptionPane.showMessageDialog(
-                        this,
-                        "Ya existe un ejercicio con ese ID."
-                );
+                        this, "Ya existe un ejercicio con ese ID.");
 
                 return;
             }
 
             String nombre = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese el nombre del ejercicio:"
-            );
+                    this, "Ingrese el nombre del ejercicio:");
 
             if (nombre == null) {
+
                 return;
             }
 
@@ -861,28 +777,26 @@ public class Fitness extends JFrame {
                     JOptionPane.QUESTION_MESSAGE,
                     null,
                     categorias,
-                    categorias[0]
-            );
+                    categorias[0]);
 
             if (tipo == null) {
+
                 return;
             }
 
             String descripcion = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese la descripción del ejercicio:"
-            );
+                    this, "Ingrese la descripción del ejercicio:");
 
             if (descripcion == null) {
+
                 return;
             }
 
             String instrucciones = JOptionPane.showInputDialog(
-                    this,
-                    "Ingrese las instrucciones del ejercicio:"
-            );
+                    this, "Ingrese las instrucciones del ejercicio:");
 
             if (instrucciones == null) {
+
                 return;
             }
 
@@ -891,29 +805,23 @@ public class Fitness extends JFrame {
                     nombre,
                     tipo,
                     descripcion,
-                    instrucciones
-            );
+                    instrucciones);
 
-            catalogo.agregarEjercicio(nuevoEjercicio);
+            cliente.registrarEjercicio(nuevoEjercicio);
+
+            catalogo = cliente.cargarCatalogo();
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Ejercicio registrado correctamente."
-            );
+                    this, "Ejercicio registrado correctamente.");
 
         } catch (NumberFormatException e) {
 
             JOptionPane.showMessageDialog(
-                    this,
-                    "Debe ingresar un ID numérico válido."
-            );
+                    this, "Debe ingresar un ID numérico válido.");
 
         } catch (OperacionFitnessException e) {
 
-            JOptionPane.showMessageDialog(
-                    this,
-                    e.getMessage()
-            );
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
 
@@ -930,10 +838,8 @@ public class Fitness extends JFrame {
             } catch (OperacionFitnessException e) {
 
                 JOptionPane.showMessageDialog(
-                        null,
-                        "Error al iniciar FITNESS: "
-                        + e.getMessage()
-                );
+                        null, "Error al iniciar FITNESS: "
+                        + e.getMessage());
             }
         });
     }
